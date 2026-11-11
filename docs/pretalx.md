@@ -6,7 +6,7 @@ The 2027 Edition's call for proposals runs on Pretalx, at https://pretalx.com/kc
 
 - Only in a production build (Cloudflare Pages building `main`, `src/lib/build-context.mjs`), and only while a program gate is open (`program` in `src/data/edition-2027.ts`).
 - With both gates closed, the build reads nothing.
-- Deploy previews, branch deploys and local builds with a gate open use the test program, labeled "Sample", and read nothing.
+- Previews and local builds with a gate open use the test program, labeled "Sample", and read nothing.
 - Pretalx's public API needs no key, so production needs no variable for it. When `PROGRAM_CSV_URL` is set in production, the build reads the CSV instead of Pretalx.
 - If Pretalx doesn't answer, or its data doesn't validate, the build fails, and the site keeps the last good deployment. The refresh check reads Pretalx the same way (`docs/rebuilds.md`).
 
@@ -102,4 +102,4 @@ The build reads the API's current version (Pretalx's API changelog: https://docs
 
 ## Tests
 
-`tests/program-adapter.mjs` serves `tests/fixtures/pretalx-event.json`, a made-up event in the API's shape, from a local test server, and builds the site from it. `KCD_PROGRAM_TEST_BASE` points the reader at that server. Cloudflare Pages, Netlify and GitHub Actions refuse it.
+`tests/program-adapter.mjs` serves `tests/fixtures/pretalx-event.json`, a made-up event in the API's shape, from a local test server, and builds the site from it. `KCD_PROGRAM_TEST_BASE` points the reader at that server, and `KCD_TEST_PRODUCTION=1` makes the build a production build on the test machine (`src/lib/build-context.mjs`). Cloudflare Pages and GitHub Actions refuse the first and ignore the second.

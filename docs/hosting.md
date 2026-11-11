@@ -41,7 +41,7 @@ Sessionize's old setting, `SESSIONIZE_ENDPOINT_ID`, can be deleted where it's le
 
 To check the result from outside, run the smoke and browser tests against the live site (`node tests/smoke.mjs https://kcdtexas.org`, `node tests/browser.mjs https://kcdtexas.org`). They fail on a cookie, a script from another origin or a console error.
 
-## How Pages differs from Netlify
+## How Pages behaves
 
 - A `_redirects` rule wins over a file at the same path. `scripts/write-host-files.mjs` refuses a Short Link that collides with a page.
 - A page's other addresses redirect to its own with a 308: `/about` and `/about/index.html` go to `/about/`.
@@ -80,7 +80,3 @@ To check the result from outside, run the smoke and browser tests against the li
 5. Delete the token.
 
 Never uninstall Cloudflare's GitHub app to stop the check: Pages builds through it too.
-
-## Netlify, until it's shut down
-
-Netlify served the site until the move, and stays ready as the rollback for two weeks after it. `netlify.toml` and `CONTEXT=production` keep it building the same site. To go back to it: in the zone's DNS records, replace the `kcdtexas.org` record that points to Pages with the old one (export the zone's records before the move); then remove `kcdtexas.org` from the Pages project's custom domains (Cloudflare detaches a custom domain only after its DNS record changes); then revert the move's pull request. Then Netlify, its GitHub app and the `NETLIFY_BUILD_HOOK` secret are removed, and so is `netlify.toml`.

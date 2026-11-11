@@ -8,6 +8,8 @@ status: accepted
 
 > Updated by [ADR 0014](0014-pretalx-is-the-program-platform.md): the program comes from Pretalx's public API, which needs no key, so "the program platform's key" below now means only the CSV's address, when there is one. The rest stands.
 
+> Netlify was shut down after the move, and its configuration was removed from this repository: `netlify.toml`, and `CONTEXT=production` as a production build. The tests now build production with `KCD_TEST_PRODUCTION=1`, which counts for nothing on Pages and in GitHub Actions (`src/lib/build-context.mjs`). The rest stands.
+
 On 2026-10-30 the Organizers decided to move the Website from Netlify to Cloudflare Pages. The kcdtexas.org zone and its registration are already on Cloudflare.
 
 The Website is a Pages project with Git integration, in the Cloudflare account that holds the kcdtexas.org zone. Pages builds `main` as production and every other branch as a preview, with `scripts/build.sh`, as Netlify did. Its settings and the rollback are in `docs/hosting.md`.
