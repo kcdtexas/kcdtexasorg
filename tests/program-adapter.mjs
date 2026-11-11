@@ -6,14 +6,15 @@
 //      and the program version.
 //   2. The CSV fallback on tests/fixtures/program.csv.
 //   3. The rules: which builds read the platform, the CSV before Pretalx, the redaction of the CSV address in every
-//      error, the test-only addresses refused on Cloudflare Pages, Netlify and in GitHub Actions, reading Pretalx
-//      page by page and its failures, the User-Agent, and the photos.
+//      error, the test-only addresses refused on Cloudflare Pages and in GitHub Actions, reading Pretalx page by page
+//      and its failures, the User-Agent, and the photos.
 //   4. scripts/program-check.mjs.
 //   5. Unless --no-builds: full builds (scripts/build.sh): production with the gates closed (no request); then with a
 //      gate opened in src/data/edition-2027.ts for the run and restored after: production from the local Pretalx (both
 //      gates, then only `speakersPublic`) and from the CSV, a program with more Share Cards than a build draws, a
-//      deploy preview and a branch deploy (the test data, no request), production before Pretalx releases a
-//      schedule, and production with a failing platform.
+//      Pages preview and a local build (the test data, no request), production before Pretalx releases a schedule,
+//      and production with a failing platform. Production here is the tests' own, KCD_TEST_PRODUCTION=1
+//      (src/lib/build-context.mjs), which may read the local stand-ins.
 // Usage: node tests/program-adapter.mjs [--no-builds]
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -53,7 +54,7 @@ const CSV_SECRET = 'csv-token-fx9';
 const both = { speakersPublic: true, schedulePublic: true };
 const speakersOnly = { speakersPublic: true, schedulePublic: false };
 const closed = { speakersPublic: false, schedulePublic: false };
-const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(?:CONTEXT|NETLIFY|CF_PAGES|GITHUB_ACTIONS|GITHUB_OUTPUT|PROGRAM_CSV_URL|KCD_)/.test(k)));
+const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(?:CF_PAGES|GITHUB_ACTIONS|GITHUB_OUTPUT|PROGRAM_CSV_URL|KCD_)/.test(k)));
 /** The event's API path, as the reader asks for it. */
 const EVENT = `/api/events/${pretalx.event}/`;
 /** Pretalx's own photo host in the fixture, which the local server serves instead. */
@@ -147,8 +148,9 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const testEnv = { KCD_PROGRAM_TEST_BASE: `${origin}/api` };
-const prodPretalx = { ...testEnv, CONTEXT: 'production' };
-const prodCsv = { ...testEnv, CONTEXT: 'production', PROGRAM_CSV_URL: `${origin}/sheets/${CSV_SECRET}/program.csv` };
+// A production build on this machine, which may read the local stand-ins (src/lib/build-context.mjs).
+const prodPretalx = { ...testEnv, KCD_TEST_PRODUCTION: '1' };
+const prodCsv = { ...testEnv, KCD_TEST_PRODUCTION: '1', PROGRAM_CSV_URL: `${origin}/sheets/${CSV_SECRET}/program.csv` };
 const fixture = () => JSON.parse(fixtureText);
 const apiRequests = () => state.requests.filter((u) => u.startsWith('/api/'));
 // scripts/program-check.mjs writes its GITHUB_OUTPUT here.
@@ -373,7 +375,7 @@ try {
     ['http://pretalx.com/media/avatars/a.webp', {}, [], false], ['https://u:p@pretalx.com/a.webp', {}, [], false],
     ['https://www.gravatar.com/avatar/x', {}, [], false], ['https://cfp.fixture.example/a.webp', {}, ['cfp.fixture.example'], true],
     ['https://cfp.fixture.example/a.webp', {}, [], false], ['not an address', {}, [], false],
-    [`${origin}/photos/a.jpg`, {}, [], true], [`${origin}/photos/a.jpg`, { NETLIFY: 'true' }, [], false],
+    [`${origin}/photos/a.jpg`, {}, [], true], [`${origin}/photos/a.jpg`, { CF_PAGES: '1' }, [], false],
   ]) expect(pretalxPhoto(url, env, hosts) === want, `pretalxPhoto(${url}, ${JSON.stringify(env)}, ${JSON.stringify(hosts)}) is ${!want}`);
   expect(speaker('a')?.photo === 'https://pretalx.com/media/avatars/FXSPKA_fixture.webp' && speaker('d')?.photo === null, 'a photo on Pretalx is dropped, or one on Gravatar kept');
   const custom = (domain) => adaptPretalx(broken((d) => {
@@ -588,21 +590,23 @@ try {
     const read = new Set();
     return { read, env: new Proxy(env, { get: (t, k) => { read.add(k); return t[k]; } }) };
   };
-  for (const context of [undefined, 'deploy-preview', 'branch-deploy', 'dev']) {
+  // Off Pages, a build reads the platform only with the tests' KCD_TEST_PRODUCTION=1, and not in GitHub Actions.
+  // Netlify's production context, CONTEXT=production, counts for nothing since Netlify was shut down.
+  for (const local of [{}, { KCD_TEST_PRODUCTION: 'true' }, { KCD_TEST_PRODUCTION: '1', GITHUB_ACTIONS: 'true' }, { CONTEXT: 'production' }]) {
     for (const gates of [both, speakersOnly]) {
-      const w = watched({ ...testEnv, CONTEXT: context, PROGRAM_CSV_URL: prodCsv.PROGRAM_CSV_URL });
-      expect(chooseSource(gates, w.env).kind === 'test', `CONTEXT=${context} with a gate open does not use the test data`);
-      expect(!w.read.has('PROGRAM_CSV_URL') && !w.read.has('KCD_PROGRAM_TEST_BASE'), `CONTEXT=${context} reads the platform's variables`);
+      const w = watched({ ...testEnv, ...local, PROGRAM_CSV_URL: prodCsv.PROGRAM_CSV_URL });
+      expect(chooseSource(gates, w.env).kind === 'test', `${JSON.stringify(local)} with a gate open does not use the test data`);
+      expect(!w.read.has('PROGRAM_CSV_URL') && !w.read.has('KCD_PROGRAM_TEST_BASE'), `${JSON.stringify(local)} reads the platform's variables`);
     }
   }
   // Cloudflare Pages (ADR 0012): production only when Pages builds `main`; Pages sets CF_PAGES and the branch itself,
-  // and on Pages, CONTEXT counts for nothing.
+  // and on Pages, KCD_TEST_PRODUCTION counts for nothing.
   for (const [pages, want] of [
     [{ CF_PAGES: '1', CF_PAGES_BRANCH: 'main' }, 'pretalx'],
     [{ CF_PAGES: '1', CF_PAGES_BRANCH: 'cloudflare' }, 'test'],
     [{ CF_PAGES: '1', CF_PAGES_BRANCH: 'main-copy' }, 'test'],
-    [{ CF_PAGES: '1', CF_PAGES_BRANCH: 'feature', CONTEXT: 'production' }, 'test'],
-    [{ CF_PAGES: '1', CONTEXT: 'production' }, 'test'],
+    [{ CF_PAGES: '1', CF_PAGES_BRANCH: 'feature', KCD_TEST_PRODUCTION: '1' }, 'test'],
+    [{ CF_PAGES: '1', KCD_TEST_PRODUCTION: '1' }, 'test'],
     [{ CF_PAGES: 'true', CF_PAGES_BRANCH: 'main' }, 'test'],
   ]) {
     for (const gates of [both, speakersOnly]) {
@@ -612,30 +616,31 @@ try {
       if (want === 'test') expect(!w.read.has('PROGRAM_CSV_URL'), `Pages ${JSON.stringify(pages)} reads PROGRAM_CSV_URL`);
     }
   }
-  for (const env of [{}, { CONTEXT: 'deploy-preview' }, { NETLIFY: 'true', CONTEXT: 'deploy-preview' }, { CF_PAGES: '1', CF_PAGES_BRANCH: 'x' }]) {
-    expect(!isProductionBuild(env) && buildKind(env) === (Object.keys(env).length ? 'preview' : 'local'), `${JSON.stringify(env)} counts as a production build, or as the wrong kind`);
+  for (const [env, kind] of [[{}, 'local'], [{ KCD_TEST_PRODUCTION: '1', GITHUB_ACTIONS: 'true' }, 'local'], [{ CONTEXT: 'production' }, 'local'],
+    [{ CF_PAGES: '1', CF_PAGES_BRANCH: 'x' }, 'preview'], [{ CF_PAGES: '1', KCD_TEST_PRODUCTION: '1' }, 'preview']]) {
+    expect(!isProductionBuild(env) && buildKind(env) === kind, `${JSON.stringify(env)} counts as a production build, or not as a ${kind} build`);
   }
-  for (const env of [{ CONTEXT: 'production' }, { NETLIFY: 'true', CONTEXT: 'production' }, { CF_PAGES: '1', CF_PAGES_BRANCH: 'main' }]) {
+  for (const env of [{ KCD_TEST_PRODUCTION: '1' }, { CF_PAGES: '1', CF_PAGES_BRANCH: 'main' }]) {
     expect(isProductionBuild(env) && buildKind(env) === 'production', `${JSON.stringify(env)} doesn't count as a production build`);
   }
-  for (const context of [undefined, 'production']) {
-    const w = watched({ CONTEXT: context, PROGRAM_CSV_URL: prodCsv.PROGRAM_CSV_URL });
-    expect(chooseSource(closed, w.env).kind === 'none' && !w.read.has('PROGRAM_CSV_URL'), `closed gates read a source (CONTEXT=${context})`);
+  for (const host of [{}, { KCD_TEST_PRODUCTION: '1' }, { CF_PAGES: '1', CF_PAGES_BRANCH: 'main' }]) {
+    const w = watched({ ...host, PROGRAM_CSV_URL: prodCsv.PROGRAM_CSV_URL });
+    expect(chooseSource(closed, w.env).kind === 'none' && !w.read.has('PROGRAM_CSV_URL'), `closed gates read a source (${JSON.stringify(host)})`);
   }
-  expect(chooseSource(both, { CONTEXT: 'production' }).kind === 'pretalx' && chooseSource(speakersOnly, { CONTEXT: 'production' }).kind === 'pretalx', 'production with a gate open does not read Pretalx');
-  expect(chooseSource(speakersOnly, { CONTEXT: 'production', PROGRAM_CSV_URL: 'https://example.com/p.csv' }).kind === 'csv', 'production with the CSV address does not read the CSV instead of Pretalx');
+  expect(chooseSource(both, { KCD_TEST_PRODUCTION: '1' }).kind === 'pretalx' && chooseSource(speakersOnly, { KCD_TEST_PRODUCTION: '1' }).kind === 'pretalx', 'production with a gate open does not read Pretalx');
+  expect(chooseSource(speakersOnly, { KCD_TEST_PRODUCTION: '1', PROGRAM_CSV_URL: 'https://example.com/p.csv' }).kind === 'csv', 'production with the CSV address does not read the CSV instead of Pretalx');
   // GitHub passes a secret that isn't set as an empty string.
-  expect(chooseSource(both, { CONTEXT: 'production', PROGRAM_CSV_URL: '' }).kind === 'pretalx', 'an empty PROGRAM_CSV_URL counts as set');
-  await rejects(() => chooseSource(both, { CONTEXT: 'production', NETLIFY: 'true', PROGRAM_CSV_URL: `http://127.0.0.1/${CSV_SECRET}` }), (m) => /must be an https address/.test(m) && !m.includes(CSV_SECRET), 'a plain-http CSV address on Netlify');
+  expect(chooseSource(both, { KCD_TEST_PRODUCTION: '1', PROGRAM_CSV_URL: '' }).kind === 'pretalx', 'an empty PROGRAM_CSV_URL counts as set');
+  await rejects(() => chooseSource(both, { CF_PAGES: '1', CF_PAGES_BRANCH: 'main', PROGRAM_CSV_URL: `http://127.0.0.1/${CSV_SECRET}` }), (m) => /must be an https address/.test(m) && !m.includes(CSV_SECRET), 'a plain-http CSV address on Pages');
 
-  // The test addresses: this machine only, and never on Cloudflare Pages, Netlify or in GitHub Actions.
+  // The test addresses: this machine only, and never on Cloudflare Pages or in GitHub Actions.
   expect(pretalxBase({}) === 'https://pretalx.com/api' && pretalxBase(testEnv) === `${origin}/api`, 'the Pretalx base is wrong');
-  for (const extra of [{ CF_PAGES: '1' }, { NETLIFY: 'true' }, { GITHUB_ACTIONS: 'true' }]) {
-    await rejects(() => pretalxBase({ ...testEnv, ...extra }), (m) => /refused on Cloudflare Pages, Netlify and in GitHub Actions/.test(m), `KCD_PROGRAM_TEST_BASE with ${Object.keys(extra)[0]}`);
+  for (const extra of [{ CF_PAGES: '1' }, { GITHUB_ACTIONS: 'true' }]) {
+    await rejects(() => pretalxBase({ ...testEnv, ...extra }), (m) => /refused on Cloudflare Pages and in GitHub Actions/.test(m), `KCD_PROGRAM_TEST_BASE with ${Object.keys(extra)[0]}`);
     expect(!fetchable(`${origin}/photos/a.jpg`, extra), `a plain-http photo is allowed with ${Object.keys(extra)[0]}`);
   }
   await rejects(() => pretalxBase({ KCD_PROGRAM_TEST_BASE: 'https://evil.example/api' }), (m) => /a server on this machine/.test(m), 'a remote KCD_PROGRAM_TEST_BASE');
-  expect(fetchable('https://cdn.example/a.jpg', { NETLIFY: 'true' }) && !fetchable('http://cdn.example/a.jpg', {}) && !fetchable('https://u:p@cdn.example/a.jpg', {}), 'fetchable is wrong');
+  expect(fetchable('https://cdn.example/a.jpg', { CF_PAGES: '1' }) && !fetchable('http://cdn.example/a.jpg', {}) && !fetchable('https://u:p@cdn.example/a.jpg', {}), 'fetchable is wrong');
 
   // Reading the platform: the local Pretalx, every list in one request each, with the site's User-Agent.
   state.requests.length = 0;
@@ -737,7 +742,7 @@ try {
   await rejects(() => downloadPhoto(`${origin}/photos/missing.png`, 'Speaker 2', {}), (m) => /Speaker 2's photo: the server answered HTTP 404/.test(m), 'a missing photo');
   await rejects(() => downloadPhoto(`${origin}/photos/text.jpg`, 'Speaker 3', {}), (m) => /not an image/.test(m), 'a photo that is HTML');
   await rejects(() => downloadPhoto(`${origin}/photos/broken.jpg`, 'Speaker 4', {}), (m) => /could not be read/.test(m), 'a broken photo');
-  await rejects(() => downloadPhoto(`${origin}/photos/a.jpg`, 'Speaker 5', { NETLIFY: 'true' }), (m) => /must be https/.test(m), 'a plain-http photo on Netlify');
+  await rejects(() => downloadPhoto(`${origin}/photos/a.jpg`, 'Speaker 5', { CF_PAGES: '1' }), (m) => /must be https/.test(m), 'a plain-http photo on Pages');
   // Every download stops at its cap as it streams: a response with no Content-Length is never read past it.
   const started = Date.now();
   await rejects(() => fetchBytes(`${origin}/endless`, { env: {}, what: 'An endless download', maxBytes: 1_000_000 }), (m) => m === 'An endless download: the response is larger than 1000000 bytes', 'a response with no Content-Length that never ends');
@@ -797,7 +802,7 @@ try {
     for (const [mode, env, pattern] of [
       ['unreleased', checkEnv, /HTTP 401: Pretalx publishes the Sessions, the Speakers and the rooms only once a schedule is released and public/],
       ['500', checkEnv, /HTTP 500/],
-      ['ok', { ...checkEnv, GITHUB_ACTIONS: 'true' }, /refused on Cloudflare Pages, Netlify and in GitHub Actions/],
+      ['ok', { ...checkEnv, GITHUB_ACTIONS: 'true' }, /refused on Cloudflare Pages and in GitHub Actions/],
     ]) {
       state.mode = mode;
       res = await check(env);
@@ -943,7 +948,7 @@ try {
       for (const [cmd, args, env] of [
         ['npx', ['astro', 'build'], { ...prodPretalx, KCD_BUILD_DAY: EVENT_DAY, KCD_BUILD_CLOCK: '12:00', ASTRO_TELEMETRY_DISABLED: '1' }],
         [process.execPath, ['scripts/write-host-files.mjs'], {}],
-        [process.execPath, ['scripts/check-dist.mjs'], { CONTEXT: 'production', KCD_BUILD_DAY: EVENT_DAY }],
+        [process.execPath, ['scripts/check-dist.mjs'], { KCD_TEST_PRODUCTION: '1', KCD_BUILD_DAY: EVENT_DAY }],
       ]) {
         const r = await run(cmd, args, env);
         steps += r.log;
@@ -954,17 +959,17 @@ try {
       expect(stepsOk && readFileSync('dist/2027/today/index.html', 'utf8').includes(`<li><time datetime="${EVENT_DAY}T09:00">9:00 a.m.</time> <span data-ugc>${said}.</span></li>`),
         `production on Event Day fails on the Speakers' and Organizers' own words, or lacks the announcement:\n${steps.slice(-2500)}`);
 
-      // A deploy preview, a branch deploy and a Cloudflare Pages preview with the gates open, the test base and the
-      // CSV address set to this server: the test data, labeled "Sample" and marked as a test build, and no request.
-      for (const [context, hostEnv] of [['deploy-preview', { CONTEXT: 'deploy-preview' }], ['branch-deploy', { CONTEXT: 'branch-deploy' }],
-        ['Pages preview', { CF_PAGES: '1', CF_PAGES_BRANCH: 'cloudflare' }]]) {
+      // A Cloudflare Pages preview and a local build with the gates open, the test base and the CSV address set to this
+      // server: the test data, labeled "Sample" and marked as a test build, and no request.
+      for (const [what, hostEnv, kind] of [['Pages preview', { CF_PAGES: '1', CF_PAGES_BRANCH: 'cloudflare' }, 'preview'],
+        ['local', { KCD_TEST_PRODUCTION: undefined }, 'local']]) {
         state.requests.length = 0;
         b = await build({ ...prodCsv, ...hostEnv });
-        expect(b.status === 0 && state.requests.length === 0, `the ${context} build fails or reads the platform (${state.requests.length} requests):\n${b.log.slice(-1500)}`);
+        expect(b.status === 0 && state.requests.length === 0, `the ${what} build fails or reads the platform (${state.requests.length} requests):\n${b.log.slice(-1500)}`);
         expect(b.status === 0 && /using the test program/.test(b.log) && /\bSample\b/.test(readFileSync('dist/2027/schedule/index.html', 'utf8')) && !existsSync('dist/2027/speakers/fixture-person-a')
-          && /KCD_PROGRAM_SAMPLE/.test(readFileSync('dist/.test-build', 'utf8')), `the ${context} build does not use the labeled test data`);
+          && /KCD_PROGRAM_SAMPLE/.test(readFileSync('dist/.test-build', 'utf8')), `the ${what} build does not use the labeled test data`);
         // It warns that the CSV address is set where it shouldn't be, naming the variable, never its value.
-        expect(b.log.includes('Warning: PROGRAM_CSV_URL is set in a preview build. Set it for production only') && !b.log.includes(CSV_SECRET), `the ${context} build doesn't warn about PROGRAM_CSV_URL, or prints its value:\n${b.log.slice(0, 1500)}`);
+        expect(b.log.includes(`Warning: PROGRAM_CSV_URL is set in a ${kind} build. Set it for production only`) && !b.log.includes(CSV_SECRET), `the ${what} build doesn't warn about PROGRAM_CSV_URL, or prints its value:\n${b.log.slice(0, 1500)}`);
       }
 
       // Production before Pretalx releases a schedule, and with a failing platform: the build fails, and says why.
@@ -998,14 +1003,14 @@ try {
           expect(!/data-start="\d|class="(?:sch-time|sch-room|page-facts)"/.test(body) && !body.includes('Fixture Room B'), `${f}: shows a time or a room with only speakersPublic open`);
         }
       }
-      // A deploy preview with only the Speakers' gate open: the speakers-only test data, with no times or rooms, and
-      // no request to the platform.
+      // A Pages preview with only the Speakers' gate open: the speakers-only test data, with no times or rooms, and no
+      // request to the platform.
       state.requests.length = 0;
-      b = await build({ ...prodCsv, CONTEXT: 'deploy-preview' });
-      expect(state.requests.length === 0, `the speakers-only deploy preview reads the platform (${state.requests.length} requests)`);
+      b = await build({ ...prodCsv, CF_PAGES: '1', CF_PAGES_BRANCH: 'cloudflare' });
+      expect(state.requests.length === 0, `the speakers-only Pages preview reads the platform (${state.requests.length} requests)`);
       expect(b.status === 0 && /using the test program/.test(b.log) && existsSync('dist/2027/speakers/index.html') && existsSync('dist/2027/sessions')
         && !existsSync('dist/2027/today') && !existsSync('dist/2027/schedule.ics') && !/data-schedule/.test(readFileSync('dist/2027/schedule/index.html', 'utf8')),
-      `the deploy preview with only speakersPublic open does not use the speakers-only test data:\n${b.log.slice(-1500)}`);
+      `the Pages preview with only speakersPublic open does not use the speakers-only test data:\n${b.log.slice(-1500)}`);
     });
 
     // The privacy page's lines while the program pages exist (test builds on the test data): where My Schedule is

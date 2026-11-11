@@ -18,11 +18,11 @@
 //       - Exit 0 after printing. On a failure (a failed fetch, a schedule Pretalx hasn't released, data that
 //         doesn't validate) it prints a redacted message on stderr, nothing on stdout, writes no output, and exits 1.
 //   Tests only: KCD_PROGRAM_TEST_BASE (Pretalx's API base) and KCD_PROGRAM_LIVE_URL (the live file) may name a
-//   server on this machine; both are refused on Cloudflare Pages, Netlify and in GitHub Actions.
+//   server on this machine; both are refused on Cloudflare Pages and in GitHub Actions.
 import { appendFileSync } from 'node:fs';
 import { importTs } from './lib/import-ts.mjs';
 import { liveVersionUrl } from '../src/lib/program-source/config.mjs';
-import { chooseSource, gatesOpen, publicModel, readPlatform } from '../src/lib/program-source/platform.mjs';
+import { gatesOpen, platformSource, publicModel, readPlatform } from '../src/lib/program-source/platform.mjs';
 import { fetchBytes, localTestUrl, redact } from '../src/lib/program-source/remote.mjs';
 
 const { edition2027 } = await importTs(new URL('../src/data/edition-2027.ts', import.meta.url));
@@ -31,9 +31,8 @@ const gates = edition2027.program;
 /** Whether the platform's program differs from the live one. */
 async function check(env) {
   if (!gatesOpen(gates)) return false;
-  // The check stands in for the production build, so it reads the platform as one.
-  const prod = { ...env, CONTEXT: 'production' };
-  const { version } = publicModel(await readPlatform(chooseSource(gates, prod), prod), gates, prod);
+  // The check stands in for the production build, so it reads the platform that one reads.
+  const { version } = publicModel(await readPlatform(platformSource(env), env), gates, env);
   const live = localTestUrl('KCD_PROGRAM_LIVE_URL', env) ?? liveVersionUrl;
   try {
     const { body } = await fetchBytes(live, { env, what: 'The live program version', maxBytes: 4096, accept: 'text/plain' });

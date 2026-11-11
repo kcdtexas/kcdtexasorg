@@ -1,6 +1,5 @@
 // Writes dist/_redirects (from src/data/short-links.yaml), dist/_headers and dist/sitemap.xml.
-// Cloudflare Pages reads the first two (ADR 0012), and so does Netlify, kept as the rollback until it's shut down;
-// robots.txt names the sitemap.
+// Cloudflare Pages reads the first two (ADR 0012); robots.txt names the sitemap.
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { parse } from 'yaml';
@@ -24,7 +23,7 @@ for (const link of links) {
   if (code !== 301 && code !== 302) errors.push(`${from}: code must be 301 or 302`);
   if (!MODES.has(mode)) errors.push(`${from}: unknown mode "${mode}"`);
   if (link.while !== undefined && (typeof link.while !== 'string' || !/^\/[a-z0-9/-]*\/$/.test(link.while))) errors.push(`${from}: "while" must be a page path ending in "/"`);
-  // A page at the same path would silently win on Netlify and lose on Cloudflare.
+  // On Cloudflare Pages, a Short Link wins over a page at the same path: the page would silently disappear.
   for (const page of [`${DIST}${from}/index.html`, `${DIST}${from}.html`]) {
     if (mode !== 'replaced-by-page' && existsSync(page)) errors.push(`${from}: collides with ${page}`);
   }
@@ -63,10 +62,6 @@ const csp = [
   // (the browser rewrites every asset request to https and they all fail).
 ].join('; ');
 
-// Netlify (the rollback until it's shut down, ADR 0012) gets no host rule: it has no use for one, and its parser
-// isn't Pages'.
-const netlify = Boolean(process.env.NETLIFY);
-
 // The program script's and the offline worker's rules only in a build that has them (src/pages/[script].js.ts
 // builds both while a program page exists). Browsers check both with the server on every visit, so a new build
 // reaches them at once: from the day after Event Day, a kept copy of the script must not register the worker again.
@@ -103,7 +98,7 @@ ${existsSync(`${DIST}/schedule.js`) ? `
 ` : ''}${existsSync(`${DIST}/sw.js`) ? `
 /sw.js
   Cache-Control: no-cache
-` : ''}${netlify ? '' : `
+` : ''}
 # The project's own Cloudflare Pages addresses show the same site: search engines index kcdtexas.org only. A rule
 # that starts with a URL applies on that host alone; :project is the project's pages.dev name, and :version a
 # preview's (Cloudflare's documented pattern; Pages also marks preview addresses noindex itself).
@@ -112,7 +107,7 @@ https://:project.pages.dev/*
 
 https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
-`}`;
+`;
 // Cloudflare Pages takes at most 100 header rules.
 const headerRules = headers.split('\n').filter((line) => /^[/h]/.test(line)).length;
 if (headerRules > 100) {

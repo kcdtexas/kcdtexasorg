@@ -53,8 +53,8 @@ async function axe(tab) {
 }
 const isOpen = (tab, panel = '.pe-panel') => tab.evaluate((p) => document.querySelector(p).matches(':popover-open'), panel);
 // A click on the page itself, to close an open menu: a point in the main content below the panel, on nothing that
-// reacts to a click, and clear of the screen's bottom edge, where a preview host may lay its own toolbar (Netlify's
-// deploy previews do, in a frame that a click can't close the menu through). Returns the point, or null if none.
+// reacts to a click, and clear of the screen's bottom edge, where a preview host may lay its own toolbar, in a frame
+// that a click can't close the menu through. Returns the point, or null if none.
 const clickPage = async (tab) => {
   const at = await tab.evaluate(() => {
     const below = document.querySelector('[popover]:popover-open')?.getBoundingClientRect().bottom ?? 0;

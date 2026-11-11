@@ -1,11 +1,11 @@
 // Where the program comes from, and reading it. The rules (ADR 0009, ADR 0014, docs/pretalx.md,
 // docs/program-csv.md):
 //   - a closed gate reads nothing;
-//   - real data only in a production build (src/lib/build-context.mjs: Cloudflare Pages building `main`, or a
-//     Netlify production deploy) with a gate open: from the CSV at PROGRAM_CSV_URL when it's set, else from
-//     Pretalx's public API (the event in config.mjs), which needs no key;
-//   - every other build (deploy previews, branch deploys, local builds) uses the test data, reads nothing and never
-//     looks at PROGRAM_CSV_URL;
+//   - real data only in a production build (src/lib/build-context.mjs: Cloudflare Pages building `main`) with a gate
+//     open: from the CSV at PROGRAM_CSV_URL when it's set, else from Pretalx's public API (the event in config.mjs),
+//     which needs no key;
+//   - every other build (Pages previews, local builds) uses the test data, reads nothing and never looks at
+//     PROGRAM_CSV_URL;
 //   - a failed fetch or data that doesn't validate fails the build, so the host keeps the last good deploy.
 // Every error message is redacted: it names PROGRAM_CSV_URL, never its value.
 import { isProductionBuild } from '../build-context.mjs';
@@ -31,6 +31,16 @@ export const gatesOpen = (gates) => Boolean(gates.speakersPublic || gates.schedu
 export function chooseSource(gates, env) {
   if (!gatesOpen(gates)) return { kind: 'none' };
   if (!isProductionBuild(env)) return { kind: 'test' };
+  return platformSource(env);
+}
+
+/**
+ * The platform a production build reads: the CSV when PROGRAM_CSV_URL is set, else Pretalx. The refresh check
+ * (scripts/program-check.mjs) stands in for the production build and reads the same.
+ * @param {Record<string, string | undefined>} env
+ * @returns {Choice}
+ */
+export function platformSource(env) {
   if (env.PROGRAM_CSV_URL) {
     if (!fetchable(env.PROGRAM_CSV_URL, env)) throw new ProgramSourceError('PROGRAM_CSV_URL must be an https address.', env);
     return { kind: 'csv' };
