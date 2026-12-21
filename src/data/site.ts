@@ -10,6 +10,7 @@ export const contact = {
   communityUrl: 'https://cloudnativetexas.com',
   githubUrl: 'https://github.com/kcdtexas',
   social: [
+    // The handle is also every page's twitter:site (src/layouts/Base.astro).
     { label: 'X', handle: '@KCDTexas', url: 'https://x.com/KCDTexas' },
     { label: 'LinkedIn', handle: 'KCD Texas', url: 'https://www.linkedin.com/company/kcdtexas/' },
     { label: 'Instagram', handle: '@TexasKCD', url: 'https://www.instagram.com/texaskcd/' },

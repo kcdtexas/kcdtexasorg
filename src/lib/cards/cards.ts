@@ -102,7 +102,8 @@ function cfpCard(): Node {
 export const cards = {
   default: {
     draw: titleCard,
-    alt: `A KCD Texas ${edition2026.year} session room above the KCD Texas badge and the line “${dateLine}”.`,
+    // What the card announces, first. The photos are from a Past Edition; the text says so without a second year.
+    alt: `KCD Texas ${edition2027.year} · ${dateLine}. The KCD Texas badge with photos of a keynote and a full session room at a past KCD Texas.`,
   },
   sponsorships: {
     draw: sponsorCard,
