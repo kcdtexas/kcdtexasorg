@@ -105,6 +105,7 @@ export const DAYS = {
     'header: still "Submit a talk" on the last day of the call': headCta(home).join() === '/2027/cfp/,Submit a talk',
     'phase rail: CFP still live, "Open now" on screen': lane(home, 'cfp').state === 'live' && lane(home, 'cfp').status === 'Open now' && lane(home, 'cfp').onScreen,
     '/2027/cfp/ still uses the cfp card': cardOf(cfp) === 'cfp',
+    'attend: the manager letter "coming soon", no month in the CFP Phase either': /An approval letter is coming soon,/.test(text(home)) && !/coming in November/.test(text(home)),
     'tickets still "Coming soon"': keyDates(home).Tickets === 'Coming soon',
   }),
   '2027-02-01': ({ home, cfp, schedule, sponsors }) => ({
