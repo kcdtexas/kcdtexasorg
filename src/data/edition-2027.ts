@@ -59,7 +59,6 @@ export const edition2027 = {
   // the Speakers, the titles and the abstracts; `schedulePublic` adds the times and the rooms. src/lib/program.ts
   // is the only reader of the program, and builds nothing while both are closed.
   program: { speakersPublic: false, schedulePublic: false },
-  managerLetter: 'November',
 } as const;
 
 export type Phase = 'cfp' | 'countdown' | 'event-day' | 'recap';
@@ -90,8 +89,8 @@ export function phaseOn(day: string): Phase {
 export const asOfDay = todayCentral();
 export const phase: Phase = phaseOn(asOfDay);
 
-/** The manager letter line: its month in the CFP Phase; from Feb 1 that month has passed, so "soon". */
-export const managerLetterLine = `An approval letter is coming ${phase === 'cfp' ? `in ${edition2027.managerLetter}` : 'soon'}, with the cost and what your team gets back.`;
+/** The manager letter line, with no month until the letter exists: then link it here (the owner, 2026-12-21). */
+export const managerLetterLine = 'An approval letter is coming soon, with the cost and what your team gets back.';
 
 const at = (day: string) => new Date(`${day}T12:00:00Z`);
 /** "Nov 1" */
