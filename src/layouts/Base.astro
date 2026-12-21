@@ -4,6 +4,7 @@ import themeColor from '../foundation/theme-color.json';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import { cards, CARD, type CardId } from '../lib/cards/cards';
+import { contact } from '../data/site';
 import { jsonLdText } from '../lib/structured-data';
 
 interface Props {
@@ -31,6 +32,8 @@ const ugc = programText ? '' : undefined;
 const cardId = typeof card === 'string' ? card : card.id;
 const cardAlt = typeof card === 'string' ? cards[card].alt : card.alt;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+// Our account on X, which X credits for the page's link previews.
+const xHandle = contact.social.find((s) => s.label === 'X')?.handle;
 // Link previews need an absolute image URL. Preview builds set CARD_ORIGIN to their own address.
 const cardUrl = new URL(`/cards/${cardId}.png`, import.meta.env.CARD_ORIGIN || Astro.site);
 // The page's content, rendered first so the head knows whether it has a "Watch" link (a.watch or a[data-watch]): only those pages
@@ -68,6 +71,7 @@ const watch = /<a (?:class="watch"|data-watch)/.test(content);
     <meta property="og:image:height" content={String(CARD.height)} />
     <meta property="og:image:alt" content={cardAlt} data-ugc={ugc} />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content={xHandle} />
     {jsonLd && <script is:inline type="application/ld+json" set:html={jsonLdText(jsonLd)} />}
   </head>
   <body id="top">

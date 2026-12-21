@@ -182,9 +182,14 @@ for (const [path, html] of Object.entries(pageHtml)) {
   }
   expect(meta(html, 'og:site_name') === 'KCD Texas', `${path} og:site_name is ${meta(html, 'og:site_name')}`);
   expect(meta(html, 'twitter:card') === 'summary_large_image', `${path} twitter:card is ${meta(html, 'twitter:card')}`);
+  expect(meta(html, 'twitter:site') === '@KCDTexas', `${path} twitter:site is ${meta(html, 'twitter:site')}`);
   expect(meta(html, 'og:image:width') === '1200' && meta(html, 'og:image:height') === '630', `${path} og:image size is not 1200 x 630`);
   const image = meta(html, 'og:image') ?? '';
   expect(/^https?:\/\//.test(image), `${path} og:image is not absolute: ${image}`);
+  if (image.endsWith('/cards/default.png')) {
+    const alt = meta(html, 'og:image:alt') ?? '';
+    expect(new Set(alt.match(/\b20\d\d\b/g)).size === 1, `${path} the title card's alt text names more than the card's own year: ${alt}`);
+  }
   expect(/^https?:\/\//.test(meta(html, 'og:url') ?? ''), `${path} og:url is not absolute: ${meta(html, 'og:url')}`);
   if (/^https?:\/\//.test(image)) {
     const url = new URL(image);
