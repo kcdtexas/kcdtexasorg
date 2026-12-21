@@ -4,7 +4,7 @@
 # Usage: scripts/build.sh [--zip] [--serve] [--skip-install] [--now YYYY-MM-DD] [--tickets-day YYYY-MM-DD]
 #                         [--program-public] [--sponsors-sample] [--program-sample[=speakers]] [--clock HH:MM]
 #   --zip           also write out/kcdtexas-<commit>.zip (for Cloudflare Pages
-#                   dashboard uploads; Netlify drag-and-drop takes the dist/ folder)
+#                   dashboard uploads)
 #   --serve         preview the built site at http://127.0.0.1:4321
 #   --skip-install  reuse node_modules instead of running npm ci
 #   --now DAY       build as if DAY were today in Central time, to test date-driven text
@@ -38,7 +38,7 @@ unset KCD_BUILD_DAY KCD_BUILD_CLOCK KCD_TICKETS_DAY KCD_PROGRAM_PUBLIC KCD_SPONS
 # Nor the build's mode: `astro build` keeps an inherited NODE_ENV, and NODE_ENV=development makes a development build,
 # which scripts/check-dist.mjs refuses. Unset, Astro builds for production.
 unset NODE_ENV
-# A production build: Cloudflare Pages building `main`, or a Netlify production deploy (src/lib/build-context.mjs).
+# A production build: Cloudflare Pages building `main`, or a test's KCD_TEST_PRODUCTION=1 (src/lib/build-context.mjs).
 build_kind="$(node scripts/build-context.mjs)"
 production() { [ "$build_kind" = production ]; }
 while [ $# -gt 0 ]; do
@@ -117,8 +117,8 @@ fi
 
 step "Choosing the program data"
 # Real program data only in a production build (src/lib/program-source/platform.mjs): from Pretalx's public API, or
-# from the CSV at PROGRAM_CSV_URL when it's set. Every other build with a gate open (deploy previews, branch deploys,
-# local builds) uses the test program, reads neither, and never sees PROGRAM_CSV_URL.
+# from the CSV at PROGRAM_CSV_URL when it's set. Every other build with a gate open (Pages previews, local builds) uses
+# the test program, reads neither, and never sees PROGRAM_CSV_URL.
 if ! production; then
   # The CSV's address belongs in the host's production settings alone. The warning names it, never its value.
   if [ -n "${PROGRAM_CSV_URL:-}" ]; then

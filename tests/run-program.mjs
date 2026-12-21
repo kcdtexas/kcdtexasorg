@@ -171,8 +171,8 @@ try {
   expect(adapter.status === 0, `tests/program-adapter.mjs fails:\n${adapter.stderr.slice(-3000)}`);
 
   // 1. The production build refuses the sample flags.
-  // Netlify's production deploys, and Cloudflare Pages building `main` (src/lib/build-context.mjs).
-  for (const host of [{ CONTEXT: 'production' }, { CF_PAGES: '1', CF_PAGES_BRANCH: 'main' }]) {
+  // Cloudflare Pages building `main`, and the tests' production build (src/lib/build-context.mjs).
+  for (const host of [{ CF_PAGES: '1', CF_PAGES_BRANCH: 'main' }, { KCD_TEST_PRODUCTION: '1' }]) {
     for (const flag of [['--program-sample'], ['--clock', '10:30']]) {
       const res = build(flag, host);
       expect(res.status === 2 && /not allowed in a production build/.test(res.log), `production build (${JSON.stringify(host)}) accepts ${flag[0]}`);
@@ -286,7 +286,7 @@ try {
   console.log(`Share Cards: ${cardTimes.length} drawn in ${cardTotal.toFixed(1)} s; ${CARD_BUDGET} at this pace take about ${atBudget.toFixed(0)} s (budget ${CARD_SECONDS} s).`);
   // A test build is marked, and check-dist refuses it in a production context.
   expect(existsSync('dist/.test-build'), 'the sample build has no dist/.test-build marker');
-  for (const host of [{ CONTEXT: 'production' }, { CF_PAGES: '1', CF_PAGES_BRANCH: 'main' }]) {
+  for (const host of [{ CF_PAGES: '1', CF_PAGES_BRANCH: 'main' }, { KCD_TEST_PRODUCTION: '1' }]) {
     const prod = spawnSync(process.execPath, ['scripts/check-dist.mjs'], { encoding: 'utf8', env: { ...process.env, KCD_PROGRAM_SAMPLE: '1', ...host } });
     expect(prod.status !== 0 && /\.test-build: this is a test build/.test(prod.stdout + prod.stderr), `check-dist passes a marked test build in production (${JSON.stringify(host)})`);
   }
@@ -334,8 +334,7 @@ try {
   // build never has a Speaker photo.
   const flags = { KCD_PROGRAM_SAMPLE: '1', KCD_SPONSORS_SAMPLE: '1' };
   expect(checkDist(flags).status === 0, 'check-dist fails the sample build with its flags');
-  for (const [context, hostEnv] of [['deploy-preview', { CONTEXT: 'deploy-preview' }], ['branch-deploy', { CONTEXT: 'branch-deploy' }],
-    ['Pages preview', { CF_PAGES: '1', CF_PAGES_BRANCH: 'cloudflare' }]]) {
+  for (const [context, hostEnv] of [['Pages preview', { CF_PAGES: '1', CF_PAGES_BRANCH: 'cloudflare' }], ['local', {}]]) {
     const res = checkDist({ ...flags, ...hostEnv, PROGRAM_CSV_URL: 'https://example.com/fx-csv-token/p.csv' });
     expect(res.status !== 0 && /PROGRAM_CSV_URL reaches a build that isn't a production build/.test(res.log) && !res.log.includes('fx-csv-token'),
       `check-dist passes a ${context} build with the CSV's address, or prints it`);

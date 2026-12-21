@@ -4,16 +4,16 @@
 //
 // Addresses must be https. The one exception is for tests: a plain-http server on this machine (127.0.0.1,
 // localhost or [::1]) stands in for the platform and the photo host, and KCD_PROGRAM_TEST_BASE points the
-// Pretalx reader at it. Both are refused on the hosts and in GitHub Actions (CF_PAGES, NETLIFY or
-// GITHUB_ACTIONS set), so a real production build can't be redirected, and even elsewhere they reach only this
-// machine. Every request names the site in its User-Agent, and no email address (config.mjs). A busy server or a
-// failing gateway gets one retry (retryWait); any other error fails at once.
+// Pretalx reader at it. Both are refused on Cloudflare Pages and in GitHub Actions (CF_PAGES or GITHUB_ACTIONS
+// set), so a real production build can't be redirected, and even elsewhere they reach only this machine. Every
+// request names the site in its User-Agent, and no email address (config.mjs). A busy server or a failing gateway
+// gets one retry (retryWait); any other error fails at once.
 import { pretalx, userAgent } from './config.mjs';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
-/** True where tests may use local plain-http servers: never on Cloudflare Pages, Netlify or in GitHub Actions. */
-export const localTestsAllowed = (env) => !env.CF_PAGES && !env.NETLIFY && !env.GITHUB_ACTIONS;
+/** True where tests may use local plain-http servers: never on Cloudflare Pages or in GitHub Actions. */
+export const localTestsAllowed = (env) => !env.CF_PAGES && !env.GITHUB_ACTIONS;
 
 /** The message with every secret value (as is and URL-encoded) replaced by its variable's name. */
 export function redact(message, env) {
@@ -53,12 +53,12 @@ export function pretalxPhoto(raw, env, hosts = []) {
   return protocol === 'http:' || hostname === pretalx.photoHost || hostname.endsWith(`.${pretalx.photoHost}`) || hosts.includes(hostname);
 }
 
-/** A test variable's address on this machine, or null when it's unset. Refused on Cloudflare Pages, Netlify and in
- *  GitHub Actions. */
+/** A test variable's address on this machine, or null when it's unset. Refused on Cloudflare Pages and in GitHub
+ *  Actions. */
 export function localTestUrl(name, env) {
   const test = env[name];
   if (!test) return null;
-  if (!localTestsAllowed(env)) throw new ProgramSourceError(`${name} is for tests only and is refused on Cloudflare Pages, Netlify and in GitHub Actions. Remove it from the environment.`, env);
+  if (!localTestsAllowed(env)) throw new ProgramSourceError(`${name} is for tests only and is refused on Cloudflare Pages and in GitHub Actions. Remove it from the environment.`, env);
   let url;
   try { url = new URL(test); } catch { url = null; }
   if (!url || !/^https?:$/.test(url.protocol) || !LOOPBACK.has(url.hostname)) throw new ProgramSourceError(`${name} must be a server on this machine (127.0.0.1, localhost or [::1]).`, env);

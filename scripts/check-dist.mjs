@@ -157,9 +157,9 @@ function loadedUrls(html) {
  * The program's gates (ADR 0009) against what's built, in every build: the gates in src/data/edition-2027.ts, or a
  * --program-sample test build's. Closed, nothing of the program ships. A gate open builds the Speakers and the
  * program version; `speakersPublic` alone shows no time, room, calendar file or Event Day page, and the Schedule's
- * gate builds them. Outside a production build (deploy previews, branch deploys, local builds), an open gate shows
- * the test program, labeled "Sample": scripts/build.sh keeps PROGRAM_CSV_URL from the build, the test program reads
- * no platform, and it has no Speaker photos to download.
+ * gate builds them. Outside a production build (Pages previews, local builds), an open gate shows the test program,
+ * labeled "Sample": scripts/build.sh keeps PROGRAM_CSV_URL from the build, the test program reads no platform, and it
+ * has no Speaker photos to download.
  */
 function programGates({ edition2027 }, walk) {
   const failures = [];

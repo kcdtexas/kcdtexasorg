@@ -18,7 +18,6 @@ npm-debug.log*
 pnpm-debug.log*
 
 # Host and deploy tools' local state
-.netlify/
 .wrangler/
 
 # OS / editor
